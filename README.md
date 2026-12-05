@@ -1,63 +1,61 @@
 # alimconfiance-archive
 
-Archive hebdomadaire, versionnée et vérifiable du jeu de données [Alim'confiance](https://www.data.gouv.fr/fr/datasets/resultats-des-controles-officiels-sanitaires-dispositif-dinformation-alimconfiance/) (résultats des contrôles officiels sanitaires, ministère de l'Agriculture).
+[![snapshot](https://github.com/flemops/alimconfiance-archive/actions/workflows/snapshot.yml/badge.svg)](https://github.com/flemops/alimconfiance-archive/actions/workflows/snapshot.yml)
 
-## Le problème
+Archive hebdomadaire, versionnée dans Git, des résultats des contrôles officiels sanitaires publiés par le dispositif **Alim'confiance** (ministère de l'Agriculture). Projet personnel, en production depuis le 16/08/2026.
 
-La source officielle (export CSV publié par la DGAL sur [dgal.opendatasoft.com](https://dgal.opendatasoft.com/explore/dataset/export_alimconfiance/)) n'expose que les **12 derniers mois glissants** de contrôles. Une inspection qui sort de la fenêtre disparaît de l'export. Sans copie régulière, l'historique se perd semaine après semaine.
+## Problème
 
-## Recherche d'antériorité (périmètre borné)
+La publication officielle est une photographie glissante : l'État ne met en ligne que les résultats récents (constat initial du 16/08/2026 : 12 derniers mois glissants ; la baisse du nombre de lignes entre le premier et le dernier snapshot est cohérente avec cette fenêtre). Un résultat qui sort de la fenêtre disparaît de la source. Sans copie régulière, l'historique n'est plus reconstituable.
 
-Le 16/08/2026, avant de lancer ce dépôt, j'ai cherché une archive existante dans **trois endroits seulement** : les 18 réutilisations listées sur data.gouv.fr, les dépôts publics GitHub et la Wayback Machine. Je n'y ai trouvé aucune archive historique de ce jeu de données. Cela ne prouve pas qu'il n'en existe aucune ailleurs ; la recherche n'a pas été refaite depuis.
+## Source
+
+Export CSV du jeu de données officiel « Résultats des contrôles officiels sanitaires – Alim'confiance » ([data.gouv.fr](https://www.data.gouv.fr/fr/datasets/resultats-des-controles-officiels-sanitaires-dispositif-dinformation-alimconfiance/)), récupéré sur le portail Opendatasoft de la DGAL (`dgal.opendatasoft.com`, jeu `export_alimconfiance`).
+
+## Pourquoi archiver
+
+Constat borné et daté : le 16/08/2026, une recherche sur data.gouv.fr (réutilisations), GitHub et la Wayback Machine n'a trouvé aucune archive régulière de ce jeu. Cette recherche n'était pas exhaustive ; elle justifie le projet, elle ne prouve pas que personne d'autre n'archive.
 
 ## Pipeline
 
-```
-export CSV officiel ──► téléchargement (curl, jusqu'à 3 relances) ──► contrôles ──► gzip -9 ──► commit
-                                                             │
-                                  taille ≥ 10 Mo, en-tête attendu, une seule capture par semaine ISO
-```
+[`snapshot.yml`](.github/workflows/snapshot.yml), GitHub Actions, chaque lundi 06:00 UTC (relance manuelle possible : Actions → snapshot → Run workflow) :
 
-Le workflow [`snapshot.yml`](.github/workflows/snapshot.yml) tourne chaque lundi à 06:00 UTC (déclenchement manuel : onglet Actions → snapshot → Run workflow). Chaque capture est un fichier `snapshots/alimconfiance_AAAA-MM-JJ.csv.gz` (~10 Mo compressé pour ~44 Mo bruts).
+1. **Idempotence** : un seul snapshot par semaine ISO ; si la semaine est déjà archivée, le job s'arrête sans rien écrire.
+2. **Téléchargement** du CSV complet (`curl`, jusqu'à trois relances après la première tentative, 10 min maximum).
+3. **Contrôles de plausibilité** : fichier rejeté s'il pèse moins de 10 Mo ou si `Synthese_eval_sanit` est absent des 4 000 premiers octets. Cela écarte une page d'erreur ou un fichier très court, mais ne prouve pas qu'une capture est complète : un export tronqué de plus de 10 Mo qui contient encore ce marqueur passerait.
+4. **Compression** (`gzip -9`) et commit dans `snapshots/alimconfiance_AAAA-MM-JJ.csv.gz`, message : date et taille brute.
 
-## Contrôles de plausibilité
+## Preuve
 
-Ces contrôles écartent les échecs grossiers (page d'erreur, fichier très court, format changé). Ils ne prouvent pas qu'une capture est complète : un export tronqué de plus de 10 Mo qui contient encore `Synthese_eval_sanit` dans ses 4 000 premiers octets les passerait.
+- Historique des exécutions : [onglet Actions](https://github.com/flemops/alimconfiance-archive/actions/workflows/snapshot.yml) (statut courant : badge ci-dessus).
+- Un commit par snapshot : `git log --oneline -- snapshots/`.
+- Dernier snapshot au 07/10/2026 : `snapshots/alimconfiance_2026-10-05.csv.gz`, 71 809 lignes de données (vérifié par décompression). Le premier, du 16/08/2026, en contenait 72 688 : le volume varie d'une semaine à l'autre, ces nombres sont des mesures datées, pas des constantes.
 
-| Risque | Contrôle dans le workflow |
-| --- | --- |
-| Page d'erreur ou fichier très court archivé à la place des données | Échec si le fichier fait moins de 10 000 000 octets (seuil de taille, pas de contrôle d'intégrité du contenu) |
-| Format changé côté source | Échec si les 4 000 premiers octets ne contiennent pas `Synthese_eval_sanit` |
-| Réponse compressée par le serveur | `curl --compressed` (voir le commit « curl --compressed : le serveur répond en gzip ») |
-| Panne réseau passagère | `--retry 3` (jusqu'à trois relances après la première tentative), `--max-time 600` |
-| Doublons si le workflow est relancé | Idempotence : si une capture existe déjà pour la semaine ISO courante, le job s'arrête sans rien écrire |
-
-En cas d'échec, rien n'est committé : l'historique ne contient jamais de capture que ces contrôles ont refusée. Une capture partielle plausible reste possible : voir « Vérifier une capture » pour la contrôler a posteriori.
-
-## Vérifier une capture
-
-Chaque capture est un commit horodaté (`git log --format='%h %ad %s' --date=short -- snapshots`). Pour contrôler la plus récente :
+**Vérifier un snapshot soi-même**
 
 ```bash
-gzip -t snapshots/alimconfiance_2026-10-05.csv.gz              # archive intègre
-gzip -dc snapshots/alimconfiance_2026-10-05.csv.gz | head -1   # en-tête (contient Synthese_eval_sanit)
-gzip -dc snapshots/alimconfiance_2026-10-05.csv.gz | wc -l     # lignes : en-tête + inspections
+gzip -t snapshots/alimconfiance_2026-10-05.csv.gz && echo "archive intègre"
+gzip -dc snapshots/alimconfiance_2026-10-05.csv.gz | head -1     # en-tête : doit contenir Synthese_eval_sanit
+gzip -dc snapshots/alimconfiance_2026-10-05.csv.gz | wc -l       # nombre de lignes (en-tête compris)
 ```
-
-Mesures relevées le 06/10/2026 sur la capture du 05/10/2026 : 44 420 721 octets bruts, 71 810 lignes (en-tête compris). Sur la première capture (16/08/2026) : 45 082 788 octets, 72 689 lignes, soit 72 688 inspections. La baisse entre les deux est cohérente avec une fenêtre glissante de 12 mois dont les plus anciennes inspections sortent.
-
-L'historique d'exécution du workflow est public : onglet [Actions](../../actions/workflows/snapshot.yml).
-
-## Décisions et compromis
-
-- **Snapshot complet plutôt que différentiel** : ~10 Mo par semaine, soit une centaine de Mo par trimestre. Plus lourd, mais chaque capture est lisible seule, sans reconstruire une chaîne de deltas.
-- **Git comme stockage** : pas de service à exploiter, l'historique des commits sert de journal d'audit. Limite : le dépôt grossit de ~10 Mo par semaine (à surveiller ; Git LFS ou un stockage objet seraient le palier suivant).
-- **Pas de transformation des données** : la capture est le CSV brut officiel, pour qu'elle reste comparable à la source.
-- **Shell + GitHub Actions seulement** : aucune dépendance applicative. Ce dépôt ne contient pas de code Python ; l'analyse des données archivées reste à faire.
 
 ## Limites
 
-- La fréquence hebdomadaire laisse passer toute modification de la source survenue puis annulée entre deux lundis.
-- Les captures n'ont pas de signature cryptographique : l'horodatage vient de l'historique Git et des journaux GitHub Actions.
-- La source étant une publication officielle, aucune vérification indépendante de son contenu n'est faite ici.
-- Une archive locale redondante tourne aussi sur un poste personnel (tâche planifiée hebdomadaire) ; elle n'est pas publique.
+- Granularité hebdomadaire : une modification intervenue puis annulée entre deux lundis n'est pas vue.
+- Les snapshots sont des copies fidèles de l'export, sans nettoyage ni enrichissement ; leur exactitude est celle de la source.
+- Aucune vérification de provenance autre que l'URL officielle et les garde-fous ci-dessus (pas de signature de la source).
+- La conservation repose sur GitHub : pas d'autre copie documentée dans ce dépôt.
+- Dépôt de preuve, pas un service : aucune API, aucune interface.
+
+## Licence et attribution
+
+| Élément | Licence |
+|---|---|
+| **Données** (`snapshots/`) | Données du ministère de l'Agriculture et de la Souveraineté alimentaire, publiées sous [Licence Ouverte](https://www.etalab.gouv.fr/licence-ouverte-open-licence/) (`fr-lo`, déclarée sur data.gouv.fr). Toute réutilisation doit citer la source et la date d'extraction. |
+| **Code** (workflow `snapshot.yml`, ce README) | [MIT](LICENSE) |
+
+Ce dépôt n'est ni affilié ni approuvé par le ministère.
+
+## Mises à jour
+
+Les GitHub Actions restent épinglées par SHA. Dependabot vérifie mensuellement les nouvelles versions et ouvre une PR groupée ; la PR doit être relue, puis le workflow `snapshot` peut être lancé manuellement avant fusion pour valider la mise à jour.
