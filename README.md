@@ -29,7 +29,7 @@ Constat borné et daté : le 16/08/2026, une recherche sur data.gouv.fr (réutil
 
 - Historique des exécutions : [onglet Actions](https://github.com/flemops/alimconfiance-archive/actions/workflows/snapshot.yml) (statut courant : badge ci-dessus).
 - Un commit par snapshot : `git log --oneline -- snapshots/`.
-- Dernier snapshot au 07/10/2026 : `snapshots/alimconfiance_2026-10-05.csv.gz`, 71 809 lignes de données (vérifié par décompression). Le premier, du 16/08/2026, en contenait 72 688 : le volume varie d'une semaine à l'autre, ces nombres sont des mesures datées, pas des constantes.
+- Exemple vérifié le 06/10/2026 : `snapshots/alimconfiance_2026-10-05.csv.gz`, 71 809 lignes de données (vérifié par décompression). Le premier, du 16/08/2026, en contenait 72 688 : le volume varie d'une semaine à l'autre, ces nombres sont des mesures datées, pas des constantes.
 
 **Vérifier un snapshot soi-même**
 
@@ -44,7 +44,7 @@ gzip -dc snapshots/alimconfiance_2026-10-05.csv.gz | wc -l       # nombre de lig
 - Granularité hebdomadaire : une modification intervenue puis annulée entre deux lundis n'est pas vue.
 - Les snapshots sont des copies fidèles de l'export, sans nettoyage ni enrichissement ; leur exactitude est celle de la source.
 - Aucune vérification de provenance autre que l'URL officielle et les garde-fous ci-dessus (pas de signature de la source).
-- La conservation repose sur GitHub : pas d'autre copie documentée dans ce dépôt.
+- La conservation repose sur GitHub ; une copie de secours privée est aussi maintenue.
 - Dépôt de preuve, pas un service : aucune API, aucune interface.
 
 ## Licence et attribution
