@@ -21,8 +21,8 @@ Constat borné et daté : le 16/08/2026, une recherche sur data.gouv.fr (réutil
 [`snapshot.yml`](.github/workflows/snapshot.yml), GitHub Actions, chaque lundi 06:00 UTC (relance manuelle possible : Actions → snapshot → Run workflow) :
 
 1. **Idempotence** : un seul snapshot par semaine ISO ; si la semaine est déjà archivée, le job s'arrête sans rien écrire.
-2. **Téléchargement** du CSV complet (`curl`, 3 essais, 10 min maximum).
-3. **Garde-fous** : fichier rejeté s'il pèse moins de 10 Mo ou si l'en-tête attendu (`Synthese_eval_sanit`) est absent — une page d'erreur ou un fichier tronqué ne sont jamais archivés.
+2. **Téléchargement** du CSV complet (`curl`, jusqu'à trois relances après la première tentative, 10 min maximum).
+3. **Contrôles de plausibilité** : fichier rejeté s'il pèse moins de 10 Mo ou si `Synthese_eval_sanit` est absent des 4 000 premiers octets. Cela écarte une page d'erreur ou un fichier très court, mais ne prouve pas qu'une capture est complète : un export tronqué de plus de 10 Mo qui contient encore ce marqueur passerait.
 4. **Compression** (`gzip -9`) et commit dans `snapshots/alimconfiance_AAAA-MM-JJ.csv.gz`, message : date et taille brute.
 
 ## Preuve
