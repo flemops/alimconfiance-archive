@@ -13,24 +13,26 @@ Le 16/08/2026, avant de lancer ce dépôt, j'ai cherché une archive existante d
 ## Pipeline
 
 ```
-export CSV officiel ──► téléchargement (curl, 3 essais) ──► garde-fous ──► gzip -9 ──► commit
+export CSV officiel ──► téléchargement (curl, jusqu'à 3 relances) ──► contrôles ──► gzip -9 ──► commit
                                                              │
                                   taille ≥ 10 Mo, en-tête attendu, une seule capture par semaine ISO
 ```
 
 Le workflow [`snapshot.yml`](.github/workflows/snapshot.yml) tourne chaque lundi à 06:00 UTC (déclenchement manuel : onglet Actions → snapshot → Run workflow). Chaque capture est un fichier `snapshots/alimconfiance_AAAA-MM-JJ.csv.gz` (~10 Mo compressé pour ~44 Mo bruts).
 
-## Garde-fous
+## Contrôles de plausibilité
 
-| Risque | Garde-fou dans le workflow |
+Ces contrôles écartent les échecs grossiers (page d'erreur, fichier très court, format changé). Ils ne prouvent pas qu'une capture est complète : un export tronqué de plus de 10 Mo qui contient encore `Synthese_eval_sanit` dans ses 4 000 premiers octets les passerait.
+
+| Risque | Contrôle dans le workflow |
 | --- | --- |
-| Page d'erreur ou fichier tronqué archivé à la place des données | Échec si le fichier fait moins de 10 000 000 octets |
-| Format changé côté source | Échec si l'en-tête ne contient pas `Synthese_eval_sanit` |
+| Page d'erreur ou fichier très court archivé à la place des données | Échec si le fichier fait moins de 10 000 000 octets (seuil de taille, pas de contrôle d'intégrité du contenu) |
+| Format changé côté source | Échec si les 4 000 premiers octets ne contiennent pas `Synthese_eval_sanit` |
 | Réponse compressée par le serveur | `curl --compressed` (voir le commit « curl --compressed : le serveur répond en gzip ») |
-| Panne réseau passagère | `--retry 3`, `--max-time 600` |
+| Panne réseau passagère | `--retry 3` (jusqu'à trois relances après la première tentative), `--max-time 600` |
 | Doublons si le workflow est relancé | Idempotence : si une capture existe déjà pour la semaine ISO courante, le job s'arrête sans rien écrire |
 
-En cas d'échec, rien n'est committé : l'historique ne contient jamais de capture que les garde-fous ont refusée.
+En cas d'échec, rien n'est committé : l'historique ne contient jamais de capture que ces contrôles ont refusée. Une capture partielle plausible reste possible : voir « Vérifier une capture » pour la contrôler a posteriori.
 
 ## Vérifier une capture
 
